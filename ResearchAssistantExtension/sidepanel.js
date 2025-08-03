@@ -1,18 +1,24 @@
 document.addEventListener("DOMContentLoaded", () => {
-  chrome.storage.local.get(['researchNotes'], function (result) {
+  chrome.storage.local.get(["researchNotes"], function (result) {
     if (result.researchNotes) {
-      document.getElementById('notes').value = result.researchNotes;
+      document.getElementById("notes").value = result.researchNotes;
     }
   });
   document
     .getElementById("summarizeBtn")
     .addEventListener("click", summarizeText);
+
+    document.getElementById("suggest"),addEventListener("click", suggestText);
   document.getElementById("saveNotesBtn").addEventListener("click", saveNotes);
 });
 
+// Function to summerize text based on current tab content selection 
 async function summarizeText() {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
+    });
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       function: () => window.getSelection().toString(),
@@ -40,14 +46,51 @@ async function summarizeText() {
 }
 
 
-async function saveNotes() {
-    const notes = document.getElementById('notes').value;
-    chrome.storage.local.set({ 'researchNotes': notes}, function() {
-        alert('Notes saved successfully');
+// Function to suggest text based on current tab content selection 
+async function suggestText() {
+  try {
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      currentWindow: true,
     });
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      function: () => window.getSelection().toString(),
+    });
+
+    if (!result) {
+      showResult("please select some text");
+      return;
+    }
+
+    const response = await fetch("http://localhost:8080/api/research/process", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: result, operation: "suggest" }),
+    });
+    if (!response.ok) {
+      throw new Error(`API Error: ${response.status}`);
+    }
+
+    const text = await response.text();
+    showResult(text.replace(/\n/g, "<br>"));
+  } catch (error) {
+    showResult("Error: " + error.message);
+  }
 }
 
 
+
+
+async function saveNotes() {
+  const notes = document.getElementById("notes").value;
+  chrome.storage.local.set({ researchNotes: notes }, function () {
+    alert("Notes saved successfully");
+  });
+}
+
 function showResult(content) {
-    document.getElementById('results').innerHTML = `<div class="result-item"><div class="result-content">${content}</div></div>`;
+  document.getElementById(
+    "results"
+  ).innerHTML = `<div class="result-item"><div class="result-content">${content}</div></div>`;
 }
